@@ -178,15 +178,13 @@ _melt_pick(const c3_c *nam_c)
   return 0;
 }
 
-/* _melt_report(): under u3_melt_tell, record what the step [nam_c]
-**                 freed, and the cells it met, since the last call.
+/* _melt_line(): under u3_melt_tell, record that the step [nam_c] freed
+**               [byt_ds] bytes, with the cells met since the last line.
 */
 static void
-_melt_report(FILE *fil_u, c3_w opt_w, const c3_c *nam_c,
-             _melt_ctx *can_u, c3_w *las_w)
+_melt_line(FILE *fil_u, c3_w opt_w, const c3_c *nam_c,
+           _melt_ctx *can_u, c3_ds byt_ds)
 {
-  c3_w now_w = u3a_idle(u3R);
-
   if ( opt_w & u3_melt_tell ) {
     c3_c lin_c[1024];
     c3_i len_i = snprintf(lin_c, sizeof(lin_c),
@@ -194,8 +192,7 @@ _melt_report(FILE *fil_u, c3_w opt_w, const c3_c *nam_c,
                    " dup_type=%" PRIu64 " dup_else=%" PRIu64
                    " new_type=%" PRIu64 " new_else=%" PRIu64
                    " atoms=%zu cells=%zu\n",
-                   nam_c,
-                   ((c3_ds)now_w - (c3_ds)*las_w) * (c3_ds)sizeof(c3_w),
+                   nam_c, byt_ds,
                    can_u->dup_d[0], can_u->dup_d[1],
                    can_u->new_d[0], can_u->new_d[1],
                    vt_size(&can_u->vat_u), vt_size(&can_u->cel_u));
@@ -214,9 +211,43 @@ _melt_report(FILE *fil_u, c3_w opt_w, const c3_c *nam_c,
     }
   }
 
-  *las_w = now_w;
   memset(can_u->dup_d, 0, sizeof(can_u->dup_d));
   memset(can_u->new_d, 0, sizeof(can_u->new_d));
+}
+
+/* _melt_report(): under u3_melt_tell, record what the step [nam_c]
+**                 freed, and the cells it met, since the last call.
+*/
+static void
+_melt_report(FILE *fil_u, c3_w opt_w, const c3_c *nam_c,
+             _melt_ctx *can_u, c3_w *las_w)
+{
+  c3_w now_w = u3a_idle(u3R);
+
+  _melt_line(fil_u, opt_w, nam_c, can_u,
+             ((c3_ds)now_w - (c3_ds)*las_w) * (c3_ds)sizeof(c3_w));
+  *las_w = now_w;
+}
+
+/* _melt_ream(): what the startup rebuild of the home-road hashcons set
+**               freed from each of the runtime's roots, if it measured
+**               (u3m_Ream_tel_t): the rebuild canonicalizes them before
+**               melt runs, so melt's own steps find them clean.
+*/
+static void
+_melt_ream(FILE *fil_u, c3_w opt_w, _melt_ctx *can_u)
+{
+  static const c3_c* nam_c[u3m_ream_roots] = {
+    "rebuild/memo", "rebuild/ford", "rebuild/bytecode",
+    "rebuild/warm", "rebuild/bash", "rebuild/hot", "rebuild/cold"
+  };
+  c3_w i_w;
+
+  if ( !u3m_Ream_tel_t ) return;
+
+  for ( i_w = 0; i_w < u3m_ream_roots; i_w++ ) {
+    _melt_line(fil_u, opt_w, nam_c[i_w], can_u, u3m_Ream_fre_ds[i_w]);
+  }
 }
 
 /* _melt_whey(): arvo's |mass report, as u3_mars_grab() asks for it:
@@ -352,6 +383,8 @@ u3_melt_all(FILE *fil_u, c3_w opt_w)
       fprintf(fil_u, "melt: no |mass report from arvo\r\n");
     }
   }
+
+  _melt_ream(fil_u, opt_w, &can_u);
 
   las_w = u3a_idle(u3R);
   u3m_reclaim();

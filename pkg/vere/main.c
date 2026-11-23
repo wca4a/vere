@@ -2153,6 +2153,11 @@ _cw_melt(c3_i argc, c3_c* argv[])
 
   u3C.wag_h |= u3o_hashless;
 
+  //  the startup rebuild of the home-road hashcons set canonicalizes the
+  //  runtime's caches before melt sees them: have it measure what it frees
+  //
+  u3m_Ream_tel_t = 1;
+
   u3_disk* log_u = _cw_load_pier(u3_Host.dir_c);
 
   {
