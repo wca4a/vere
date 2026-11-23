@@ -2054,11 +2054,14 @@ _cw_melt(c3_i argc, c3_c* argv[])
     { "memo-drop", no_argument,       NULL, 11 },
     { "ford-drop", no_argument,       NULL, 12 },
     { "dry",       no_argument,       NULL, 13 },
+    { "at",        required_argument, NULL, 14 },
     { NULL, 0, NULL, 0 }
   };
 
-  c3_w opt_w = u3_melt_tell;
-  c3_t dry_t = 0;
+  c3_w  opt_w = u3_melt_tell | u3_melt_mass;
+  c3_t  dry_t = 0;
+  c3_c* pax_c[32];
+  c3_w  pax_w = 0;
 
   u3_Host.dir_c = _main_pier_run(argv[0]);
 
@@ -2113,6 +2116,14 @@ _cw_melt(c3_i argc, c3_c* argv[])
         u3C.wag_h |= u3o_yolo;
       } break;
 
+      case 14: {  //  at: only the roots at or under this label path
+        if ( pax_w == (sizeof(pax_c) / sizeof(*pax_c)) ) {
+          fprintf(stderr, "too many --at paths\r\n");
+          exit(1);
+        }
+        pax_c[pax_w++] = optarg;
+      } break;
+
       case '?': {
         fprintf(stderr, "invalid argument\r\n");
         exit(1);
@@ -2146,14 +2157,18 @@ _cw_melt(c3_i argc, c3_c* argv[])
 
   {
     c3_d bef_d = u3e_measure_ms();
-    c3_w gan_w = u3_melt_all(stderr, opt_w);
+    c3_w gan_w;
+
+    u3_melt_pick(pax_c, pax_w);
+    gan_w = u3_melt_all(stderr, opt_w);
 
     c3_c sum_c[256];
 
     snprintf(sum_c, sizeof(sum_c),
-             "melt-report: vere=%s bits=%u dry=%u event=%" PRIu64
+             "melt-report: vere=%s bits=%u dry=%u picked=%u event=%" PRIu64
              " ms=%" PRIu64 " gained=%" PRIu64 "\n",
              URBIT_VERSION, (c3_h)(8 * sizeof(c3_w)), (c3_h)dry_t,
+             (c3_h)pax_w,
              u3A->eve_d, u3e_measure_ms() - bef_d,
              (c3_d)gan_w * sizeof(c3_w));
     fprintf(stderr, "%.*s\r\n", (c3_i)strlen(sum_c) - 1, sum_c);
