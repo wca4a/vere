@@ -2053,10 +2053,12 @@ _cw_melt(c3_i argc, c3_c* argv[])
     { "prune-cold", no_argument,      NULL, 10 },
     { "memo-drop", no_argument,       NULL, 11 },
     { "ford-drop", no_argument,       NULL, 12 },
+    { "dry",       no_argument,       NULL, 13 },
     { NULL, 0, NULL, 0 }
   };
 
-  c3_w opt_w = 0;
+  c3_w opt_w = u3_melt_tell;
+  c3_t dry_t = 0;
 
   u3_Host.dir_c = _main_pier_run(argv[0]);
 
@@ -2106,6 +2108,11 @@ _cw_melt(c3_i argc, c3_c* argv[])
         opt_w |= u3_melt_ford;
       } break;
 
+      case 13: {  //  dry: report only; save nothing, never roll the epoch
+        dry_t = 1;
+        u3C.wag_h |= u3o_yolo;
+      } break;
+
       case '?': {
         fprintf(stderr, "invalid argument\r\n");
         exit(1);
@@ -2140,6 +2147,47 @@ _cw_melt(c3_i argc, c3_c* argv[])
   {
     c3_d bef_d = u3e_measure_ms();
     c3_w gan_w = u3_melt_all(stderr, opt_w);
+
+    c3_c sum_c[256];
+
+    snprintf(sum_c, sizeof(sum_c),
+             "melt-report: vere=%s bits=%u dry=%u event=%" PRIu64
+             " ms=%" PRIu64 " gained=%" PRIu64 "\n",
+             URBIT_VERSION, (c3_h)(8 * sizeof(c3_w)), (c3_h)dry_t,
+             u3A->eve_d, u3e_measure_ms() - bef_d,
+             (c3_d)gan_w * sizeof(c3_w));
+    fprintf(stderr, "%.*s\r\n", (c3_i)strlen(sum_c) - 1, sum_c);
+
+    if ( dry_t ) {
+      u3a_print_memory(stderr, "urbit: melt: would gain", gan_w);
+      fprintf(stderr, "urbit: melt: dry run, nothing saved\r\n");
+      u3_disk_exit(log_u);
+      u3m_stop();
+      return;
+    }
+
+    //  the report, in the pier
+    //
+    {
+      c3_c  pax_c[8193];
+      FILE* rep_u;
+
+      snprintf(pax_c, sizeof(pax_c), "%s/.urb/put", u3_Host.dir_c);
+      c3_mkdir(pax_c, 0700);
+      snprintf(pax_c, sizeof(pax_c), "%s/.urb/put/melt-report-%" PRIu64 ".txt",
+               u3_Host.dir_c, u3A->eve_d);
+
+      if ( (rep_u = c3_fopen(pax_c, "w")) ) {
+        fputs(u3_melt_told(), rep_u);
+        fputs(sum_c, rep_u);
+        fclose(rep_u);
+        fprintf(stderr, "urbit: melt: report saved to %s\r\n", pax_c);
+      }
+      else {
+        fprintf(stderr, "urbit: melt: report not saved: %s\r\n",
+                        strerror(errno));
+      }
+    }
 
     _cw_measure_note(log_u, "melt", opt_w, bef_d, gan_w);
     u3a_print_memory(stderr, "urbit: melt: gained", gan_w);

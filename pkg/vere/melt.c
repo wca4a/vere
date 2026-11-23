@@ -14,7 +14,19 @@ typedef struct {
   c3_w    len_w;
   c3_w    siz_w;
   u3_noun *tac;
+  c3_w    cor_w;     //  report: cells headed %core on the stack
+  c3_d    dup_d[2];  //  report: duplicate cells, under a %core and not
+  c3_d    new_d[2];  //  report: cells first seen, likewise
 } _melt_ctx;
+
+/* _melt_core(): [som] is headed %core, as a core's type is. a heuristic:
+**               the report takes what's under such a cell for type.
+*/
+static inline c3_t
+_melt_core(u3_noun hed)
+{
+  return c3__core == hed;
+}
 
 static u3_noun
 _melt_canon_next(_melt_ctx *can_u, u3_noun som)
@@ -32,7 +44,12 @@ _melt_canon_next(_melt_ctx *can_u, u3_noun som)
     }
 
     cit_u = vt_get(&can_u->cel_u, som);
-    if ( !vt_is_end(cit_u) ) return cit_u.data->key;
+    if ( !vt_is_end(cit_u) ) {
+      if ( cit_u.data->key != som ) {
+        can_u->dup_d[!(can_u->cor_w || _melt_core(u3h(som)))]++;
+      }
+      return cit_u.data->key;
+    }
 
     if ( can_u->len_w == can_u->siz_w ) {
       can_u->siz_w += c3_min(can_u->siz_w, 1024);
@@ -40,6 +57,7 @@ _melt_canon_next(_melt_ctx *can_u, u3_noun som)
     }
 
     can_u->tac[can_u->len_w++] = u3a_to_off(som) >> u3a_vits;
+    can_u->cor_w += _melt_core(u3h(som));
     som = u3h(som);
     continue;
   }
@@ -85,6 +103,10 @@ _melt_canon(_melt_ctx *can_u, u3_noun can)
       u3_assert( !vt_is_end(cit_u) ); // OOM
       can    = cit_u.data->key;
 
+      if ( can != u3a_to_pom(*top) ) can_u->dup_d[!can_u->cor_w]++;
+      else                           can_u->new_d[!can_u->cor_w]++;
+      can_u->cor_w -= _melt_core(cel_u->hed);
+
       can_u->len_w--;
     }
   }
@@ -106,10 +128,57 @@ _melt_walk_hamt(u3_noun kev, void* ptr_v)
   (void)_melt_canon(can_u, kev);
 }
 
+static c3_c   _melt_rep_c[2048];
+static size_t _melt_len_i;
+
+/* u3_melt_told(): the last u3_melt_all()'s report (u3_melt_tell).
+*/
+const c3_c*
+u3_melt_told(void)
+{
+  return _melt_rep_c;
+}
+
+/* _melt_report(): under u3_melt_tell, record what the step [nam_c]
+**                 freed, and the cells it met, since the last call.
+*/
+static void
+_melt_report(FILE *fil_u, c3_w opt_w, const c3_c *nam_c,
+             _melt_ctx *can_u, c3_w *las_w)
+{
+  c3_w now_w = u3a_idle(u3R);
+
+  if ( (opt_w & u3_melt_tell) && (_melt_len_i < sizeof(_melt_rep_c)) ) {
+    c3_c* lin_c = _melt_rep_c + _melt_len_i;
+    c3_i  len_i = snprintf(lin_c, sizeof(_melt_rep_c) - _melt_len_i,
+                   "melt-report: step=%s bytes=%" PRId64
+                   " dup_type=%" PRIu64 " dup_else=%" PRIu64
+                   " new_type=%" PRIu64 " new_else=%" PRIu64
+                   " atoms=%zu cells=%zu\n",
+                   nam_c,
+                   ((c3_ds)now_w - (c3_ds)*las_w) * (c3_ds)sizeof(c3_w),
+                   can_u->dup_d[0], can_u->dup_d[1],
+                   can_u->new_d[0], can_u->new_d[1],
+                   vt_size(&can_u->vat_u), vt_size(&can_u->cel_u));
+
+    if ( len_i > 0 ) {
+      _melt_len_i += (size_t)len_i;
+      if ( fil_u ) {
+        fprintf(fil_u, "%.*s\r\n", len_i - 1, lin_c);
+      }
+    }
+  }
+
+  *las_w = now_w;
+  memset(can_u->dup_d, 0, sizeof(can_u->dup_d));
+  memset(can_u->new_d, 0, sizeof(can_u->new_d));
+}
+
 c3_w
 u3_melt_all(FILE *fil_u, c3_w opt_w)
 {
   c3_w     pre_w = u3a_idle(u3R);
+  c3_w     las_w;
   _melt_ctx can_u = {0};
 
   // Verify that we're on the main road.
@@ -139,13 +208,22 @@ u3_melt_all(FILE *fil_u, c3_w opt_w)
   vt_init(&can_u.vat_u);
   vt_init(&can_u.cel_u);
 
+  _melt_len_i    = 0;
+  _melt_rep_c[0] = 0;
+
+  las_w = u3a_idle(u3R);
   u3m_reclaim();
+  _melt_report(fil_u, opt_w, "reclaim", &can_u, &las_w);
 
   _melt_canon_ptr(&can_u, &(u3A->roc));
+  _melt_report(fil_u, opt_w, "state", &can_u, &las_w);
 
   u3h_walk_with(u3R->jed.cod_p, _melt_walk_hamt, &can_u);
+  _melt_report(fil_u, opt_w, "cold", &can_u, &las_w);
   u3h_walk_with(u3R->cax.per_p, _melt_walk_hamt, &can_u);
+  _melt_report(fil_u, opt_w, "memo", &can_u, &las_w);
   u3h_walk_with(u3R->cax.for_p, _melt_walk_hamt, &can_u);
+  _melt_report(fil_u, opt_w, "ford", &can_u, &las_w);
 
   //  drop registrations of unreachable batteries, once everything is
   //  canonical. the home-road hashcons set holds references to them,

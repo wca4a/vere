@@ -1485,12 +1485,18 @@
           u3_melt_memo = 1 << 0,  //  drop the persistent memo cache
           u3_melt_ford = 1 << 1,  //  drop the ford memo cache
           u3_melt_cold = 1 << 2,  //  prune cold state of unreachable batteries
+          u3_melt_tell = 1 << 3,  //  report what each root frees
         };
 
       /* u3_melt_all(): canonicalize persistent state, per options [opt_w].
       */
         c3_w
         u3_melt_all(FILE*, c3_w opt_w);
+
+      /* u3_melt_told(): the last u3_melt_all()'s report (u3_melt_tell).
+      */
+        const c3_c*
+        u3_melt_told(void);
 
       /* u3_meld_all(): canonicalize persistent nouns and compact state,
       **                per options [opt_w].
