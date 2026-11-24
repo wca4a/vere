@@ -87,6 +87,25 @@ _jam_bench(void)
     fprintf(stderr, "  jam xeno: %"PRIc3_w" ms\r\n", mil_w);
   }
 
+  {
+    gettimeofday(&b4, 0);
+
+    {
+      c3_d  len_d;
+      c3_y* byt_y;
+
+      for ( i_w = 0; i_w < max_w; i_w++ ) {
+        u3s_ram_xeno(wit, &len_d, &byt_y);
+        c3_free(byt_y);
+      }
+    }
+
+    gettimeofday(&f2, 0);
+    timersub(&f2, &b4, &d0);
+    mil_w = (d0.tv_sec * 1000) + (d0.tv_usec / 1000);
+    fprintf(stderr, "  ram xeno: %"PRIc3_w" ms\r\n", mil_w);
+  }
+
   while ( 1 ) {
     ur_root_t* rot_u = ur_root_init();
     c3_d       len_d;
