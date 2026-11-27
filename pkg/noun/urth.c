@@ -11,6 +11,7 @@
 #include "hashtable.h"
 #include "imprison.h"
 #include "jets.h"
+#include "jets/w.h"
 #include "manage.h"
 #include "options.h"
 #include "retrieve.h"
@@ -559,6 +560,7 @@ u3u_melt(void)
 
   u3h_free(u3R->cax.per_p);
   u3R->cax.per_p = u3h_new_cache(u3C.per_w);
+  u3we_lia_wipe();  //  wasm instances kept for the states that were in it
 
   u3h_free(u3R->cax.for_p);
   u3R->cax.for_p = u3h_new_cache(u3C.per_w);

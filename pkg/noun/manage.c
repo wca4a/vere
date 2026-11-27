@@ -5,6 +5,7 @@
 #include <ctype.h>
 #ifndef U3_OS_windows
 #include <dlfcn.h>
+#include <pthread.h>
 #endif
 #include <errno.h>
 #include <signal.h>
@@ -227,9 +228,35 @@ _cm_signal_handle_over(int x)
 }
 #endif
 
+#ifndef U3_OS_windows
+//  the thread that runs events: u3_Signal is a place on its stack
+//
+static pthread_t u3_Sigted;
+
+/* _cm_signal_pass(): a signal sent to the process is delivered to any
+**                    thread that does not block it, and a jump to u3_Signal
+**                    from another thread's handler is undefined. hand it to
+**                    the event thread instead; say if that was done.
+*/
+static c3_t
+_cm_signal_pass(int sig_i)
+{
+  if ( pthread_equal(pthread_self(), u3_Sigted) ) {
+    return 0;
+  }
+  pthread_kill(u3_Sigted, sig_i);
+  return 1;
+}
+#else
+#  define _cm_signal_pass(sig_i)  (0)   //  rsignal_longjmp() sees to it
+#endif
+
 static void
 _cm_signal_handle_term(int x)
 {
+  if ( _cm_signal_pass(x) ) {
+    return;
+  }
   //  Ignore if we are using base memory from work memory, very rare.
   //
   if ( (0 != u3H->rod_u.kid_p) && (&(u3H->rod_u) == u3R) ) {
@@ -243,6 +270,9 @@ _cm_signal_handle_term(int x)
 static void
 _cm_signal_handle_intr(int x)
 {
+  if ( _cm_signal_pass(x) ) {
+    return;
+  }
   //  Interrupt: stop work.  Ignore if not working, or (rarely) using base.
   //
   if ( &(u3H->rod_u) == u3R ) {
@@ -256,6 +286,9 @@ _cm_signal_handle_intr(int x)
 static void
 _cm_signal_handle_alrm(int x)
 {
+  if ( _cm_signal_pass(x) ) {
+    return;
+  }
   _cm_signal_handle(c3__alrm);
 }
 
@@ -429,6 +462,9 @@ _cm_signal_deep(void)
   u3_windows_stack_guard();
   rsignal_install_handler(SIGSTK, _cm_signal_handle_over);
 #endif
+#endif
+#ifndef U3_OS_windows
+  u3_Sigted = pthread_self();
 #endif
   rsignal_install_handler(SIGINT, _cm_signal_handle_intr);
   rsignal_install_handler(SIGTERM, _cm_signal_handle_term);

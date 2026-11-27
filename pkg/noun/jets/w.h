@@ -326,6 +326,7 @@
     u3_noun u3we_lia_run_v1(u3_noun);
     u3_noun u3we_lia_run_once(u3_noun);
     void    u3we_lia_reap(void);
+    void    u3we_lia_wipe(void);
 
     //+|  %utilities
     u3_noun u3we_bytestream_rip_octs(u3_noun);

@@ -3,6 +3,7 @@
 #include "events.h"
 #include "hashtable.h"
 #include "jets.h"
+#include "jets/w.h"
 #include "options.h"
 #include "retrieve.h"
 #include "vortex.h"
@@ -119,6 +120,7 @@ u3_melt_all(FILE *fil_u, c3_w opt_w)
   if ( opt_w & u3_melt_memo ) {
     u3h_free(u3R->cax.per_p);
     u3R->cax.per_p = u3h_new_cache(u3C.per_w);
+    u3we_lia_wipe();  //  wasm instances kept for the states that were in it
   }
 
   if ( opt_w & u3_melt_ford ) {

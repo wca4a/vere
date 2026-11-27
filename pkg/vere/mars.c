@@ -5,6 +5,7 @@
 #include "c3/c3.h"
 #include "version.h"
 #include "noun.h"
+#include "jets/w.h"
 #include "events.h"
 #include "pace.h"
 #include "ship.h"
@@ -813,6 +814,7 @@ _mars_post(u3_mars* mar_u)
     }
     u3h_free(u3R->cax.per_p);
     u3R->cax.per_p = u3h_new_cache(u3C.per_w);
+    u3we_lia_wipe();  //  wasm instances kept for the states that were in it
     u3h_free(u3R->cax.for_p);
     u3R->cax.for_p = u3h_new_cache(u3C.per_w);
     gan_w = u3m_pack();
