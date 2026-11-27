@@ -26,6 +26,7 @@
 #include "jets.h"
 #include "jets/k.h"
 #include "jets/q.h"
+#include "jets/w.h"
 #include "log.h"
 #include "nock.h"
 #include "options.h"
@@ -1667,6 +1668,11 @@ u3m_soft_top(c3_w    mil_w,                     //  timer ms
     //  return to blank state
     //
     _cm_signal_done();
+
+    //  wasm instances kept outside the loom (urwasm.c) by calls that the
+    //  jump cut short: nothing else would ever release them
+    //
+    u3we_lia_reap();
 
     //  recover memory state from the top down
     //
