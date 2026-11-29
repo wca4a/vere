@@ -695,14 +695,15 @@ _uw_hot_take(c3_d low_d)
   return NULL;
 }
 
-//  drop the least recently used ready instances until what is kept fits,
-//  with hot_u (if not NULL) counted as ned_d bytes
+//  drop the least recently used ready instances until what is kept fits
+//  with ned_d bytes more: what hot_u (if not NULL) will hold instead of
+//  what it holds now, or else what is about to be added somewhere
 static void
 _uw_hot_trim(uw_hot* hot_u, c3_d ned_d)
 {
   while ( 1 )
   {
-    c3_d all_d = hot_u ? ned_d : 0;
+    c3_d all_d = ned_d;
     c3_w num_w = 0;
     for (c3_w i = 0; i < UW_HOT_NUM; i++)
     {
@@ -734,6 +735,26 @@ _uw_hot_fit(uw_hot* hot_u, c3_d ned_d)
   return 1;
 }
 
+//  a reservation of len_i bytes of address space, or NULL. where there is
+//  no room for it (a limit on the address space can be as tight as one
+//  instance's worth), the reservations of the idle instances are the first
+//  thing to give up: otherwise the first instance kept would be the only
+//  one ever kept. (this is before it is known what the new instance takes,
+//  so one that turns out not to fit has made another go for nothing: the
+//  price of not leaving every other module on the ordinary path)
+static void*
+_uw_hot_map(size_t len_i)
+{
+  while ( 1 )
+  {
+    void* ptr_v = mmap(NULL, len_i, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    if ( MAP_FAILED != ptr_v ) return ptr_v;
+    uw_hot* old_u = _uw_hot_old();
+    if ( !old_u ) return NULL;
+    _uw_hot_free(old_u);
+  }
+}
+
 //  the buffers of a new instance with a struct image of box_h bytes. each
 //  is one fixed piece for the life of the instance, so no pointer into
 //  them ever goes stale. on failure the slot is left empty.
@@ -743,13 +764,9 @@ _uw_hot_room(uw_hot* hot_u, c3_h box_h)
   _uw_hot_hold();
   hot_u->box_y = malloc(box_h ? box_h : 1);
   hot_u->box_h = box_h;
-  hot_u->cod_y = mmap(NULL, UW_HOT_CODE, PROT_NONE,
-                      MAP_PRIVATE | MAP_ANON, -1, 0);
-  hot_u->mem_v = mmap(NULL, UW_HOT_MAP, PROT_NONE,
-                      MAP_PRIVATE | MAP_ANON, -1, 0);
+  hot_u->cod_y = _uw_hot_map(UW_HOT_CODE);
+  hot_u->mem_v = _uw_hot_map(UW_HOT_MAP);
   hot_u->mec_d = 0;
-  if ( MAP_FAILED == (void*)hot_u->cod_y ) hot_u->cod_y = NULL;
-  if ( MAP_FAILED == hot_u->mem_v ) hot_u->mem_v = NULL;
   if ( !hot_u->box_y || !hot_u->cod_y || !hot_u->mem_v )
   {
     _uw_hot_free(hot_u);
@@ -761,14 +778,24 @@ _uw_hot_room(uw_hot* hot_u, c3_h box_h)
 }
 
 //  make the first len_d bytes of a reservation of max_d bytes at bas_y
-//  usable, of which *com_d bytes already are. if the system will not back
-//  them, what the idle instances hold is the first thing to give up
+//  usable, of which *com_d bytes already are.
+//
+//  the idle instances make way for the bytes added, before they are asked
+//  for: a system that backs pages only as they are touched does not refuse
+//  here, it kills the process later, so a refusal cannot be what is waited
+//  for. the instance that grows is not refused on this account: how much
+//  a module may use is not for the budget of what is kept to say, and
+//  whether it is kept afterwards is decided when the call is over.
+//
+//  if the system does refuse, whatever the idle instances still hold is
+//  the first thing to give up
 static c3_t
 _uw_hot_open(c3_y* bas_y, c3_d* com_d, c3_d len_d, c3_d max_d)
 {
   if ( len_d <= *com_d ) return 1;
   if ( len_d > max_d ) return 0;
   c3_d new_d = c3_min(UW_HOT_RUP(len_d), max_d);
+  _uw_hot_trim(NULL, new_d - *com_d);
   while ( 0 != mprotect(bas_y + *com_d, (size_t)(new_d - *com_d),
                         PROT_READ | PROT_WRITE) )
   {
