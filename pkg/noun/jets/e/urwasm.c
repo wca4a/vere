@@ -764,9 +764,12 @@ _uw_hot_room(uw_hot* hot_u, c3_h box_h)
   _uw_hot_hold();
   hot_u->box_y = malloc(box_h ? box_h : 1);
   hot_u->box_h = box_h;
-  hot_u->cod_y = _uw_hot_map(UW_HOT_CODE);
-  hot_u->mem_v = _uw_hot_map(UW_HOT_MAP);
   hot_u->mec_d = 0;
+  //  each only if the one before was had: a reservation can cost an idle
+  //  instance its own, which is not to be spent on a slot already lost
+  //
+  hot_u->cod_y = hot_u->box_y ? _uw_hot_map(UW_HOT_CODE) : NULL;
+  hot_u->mem_v = hot_u->cod_y ? _uw_hot_map(UW_HOT_MAP) : NULL;
   if ( !hot_u->box_y || !hot_u->cod_y || !hot_u->mem_v )
   {
     _uw_hot_free(hot_u);
@@ -3917,21 +3920,31 @@ u3we_lia_run_v1(u3_noun cor)
       //
       memcpy(&u3R->esc, &hot_esc_u, sizeof(hot_esc_u));
       _uw_hot_cur = hot_prev_u;
-      if ( 2 == hot_u->sat_y ) hot_u->sat_y = 1;
       //  its memory and code may have grown during the call. if it no
       //  longer fits by itself (beside the instances outer calls are
-      //  running on), drop it before it makes the others go for nothing
+      //  running on), drop it before it makes the others go for nothing.
       //
-      if ( hot_u->sat_y )
+      //  it is marked ready only once that is settled, and all of it with
+      //  the signals held: one that came after the mark and before the
+      //  check would leave it ready whatever it grew to (u3we_lia_reap
+      //  keeps what is ready), over the budget until the next call
+      //
+      _uw_hot_hold();
+      if ( 2 == hot_u->sat_y )
       {
         c3_w bus_w;
         if (  (_uw_hot_mem(hot_u) > UW_HOT_MEM)
-           || (_uw_hot_size(hot_u) + _uw_hot_busy(NULL, &bus_w) > UW_HOT_ALL) )
+           || (_uw_hot_size(hot_u) + _uw_hot_busy(hot_u, &bus_w) > UW_HOT_ALL) )
         {
           _uw_hot_free(hot_u);
         }
+        else
+        {
+          hot_u->sat_y = 1;
+        }
       }
       _uw_hot_trim(NULL, 0);
+      _uw_hot_move();
     }
 #endif
   }
